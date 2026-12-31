@@ -2,3 +2,7 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: {{ k8s_namespace }}
+  labels:
+    project: habit-tracker
+    stage: {{ stage }}
+    branch: {{ branch_slug }}

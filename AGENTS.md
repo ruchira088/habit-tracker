@@ -29,6 +29,7 @@ Run the relevant checks for your change. The full application checks mirror CI.
 docker compose up -d --wait test-postgres
 npm run typecheck
 npm run lint
+python3 -m unittest discover -s scripts
 npm test
 npm run build
 npx playwright install chromium
@@ -40,5 +41,5 @@ Tests write data. Use the disposable PostgreSQL instance on port 55433 or set `T
 ## Deployment
 
 - Check playbook syntax with `ansible-playbook --syntax-check playbooks/deploy.yml`. Running the playbook normally changes a live cluster. Use mocked Kubernetes commands for local rollout tests.
-- GitHub Actions publishes the image and deploys on manual dispatch. Ansible installs the registry Secret, PostgreSQL and the API in that order. Keep readiness database-aware and liveness independent of PostgreSQL.
+- Branch pushes and manual dispatch publish a multi-platform image. Main deploys to staging, then waits for production approval. Other branches use disposable dev namespaces removed on merge or deletion. Keep branch naming consistent through `playbooks/vars/release.yml`. Ansible installs the registry Secret, PostgreSQL and the API in that order. Keep readiness database-aware and liveness independent of PostgreSQL.
 - AWS SSM supplies the kubeconfig, GHCR credentials and PostgreSQL credentials. Preserve `no_log` on secret-bearing tasks and cleanup on failure. Keep decrypted values, rendered Secrets, local databases and kubeconfigs out of Git and logs.

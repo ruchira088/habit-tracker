@@ -11,3 +11,6 @@ test-results/
 playwright-report/
 .k8s-output/
 kubeconfig
+coverage/
+reports/
+__pycache__/

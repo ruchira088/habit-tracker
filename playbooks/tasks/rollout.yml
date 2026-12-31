@@ -1,0 +1,25 @@
+---
+- name: Create the environment namespace
+  ansible.builtin.command:
+    cmd: kubectl apply -f -
+    stdin: "{{ lookup('template', 'k8s/Namespace.yaml') }}"
+  register: ns
+  changed_when: "'created' in ns.stdout or 'configured' in ns.stdout"
+- name: Apply GHCR image pull credentials from Parameter Store
+  vars:
+    ghcr_credentials: "{{ lookup('amazon.aws.ssm_parameter', '/github/ghcr/docker-config', region='ap-southeast-2', decrypt=true) | trim }}"
+  ansible.builtin.command:
+    cmd: kubectl apply --server-side -f -
+    stdin: "{{ lookup('template', 'k8s/DockerRegistryCredentials.yaml') }}"
+  no_log: true
+- name: Deploy PostgreSQL before the API
+  ansible.builtin.import_tasks: tasks/postgres.yml
+- name: Render and apply the release
+  ansible.builtin.command:
+    cmd: kubectl apply -f -
+    stdin: "{{ lookup('template', 'k8s/application.yaml.j2') }}"
+  register: release
+  changed_when: "'created' in release.stdout or 'configured' in release.stdout"
+- name: Wait for readiness
+  ansible.builtin.command: "kubectl -n {{ k8s_namespace }} rollout status deployment/habit-tracker --timeout=180s"
+  changed_when: false

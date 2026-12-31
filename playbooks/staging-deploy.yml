@@ -1,0 +1,4 @@
+---
+- ansible.builtin.import_playbook: deploy.yml
+  vars:
+    stage: staging

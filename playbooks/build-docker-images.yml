@@ -1,0 +1,4 @@
+---
+- ansible.builtin.import_playbook: build-and-publish-docker-images.yml
+  vars:
+    publish: false

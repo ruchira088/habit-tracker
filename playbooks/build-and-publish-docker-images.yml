@@ -1,0 +1,51 @@
+---
+- hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files: [vars/release.yml]
+  tasks:
+    - name: Validate Git information
+      ansible.builtin.assert:
+        that:
+          - raw_branch | length > 0
+          - commit is match('^[a-f0-9]{40}$')
+    - name: Allocate temporary Docker configuration
+      ansible.builtin.tempfile:
+        state: directory
+      register: docker_config
+      when: publish | default(true) | bool
+    - name: Preserve user-installed Docker CLI plugins in the isolated configuration
+      ansible.builtin.file:
+        src: "{{ lookup('env', 'HOME') }}/.docker/cli-plugins"
+        dest: "{{ docker_config.path }}/cli-plugins"
+        state: link
+        force: true
+      when: publish | default(true) | bool
+    - name: Package the API and frontend
+      environment:
+        DOCKER_CONFIG: "{{ docker_config.path | default(lookup('env', 'HOME') + '/.docker') }}"
+        BUILDX_CONFIG: "{{ lookup('env', 'HOME') }}/.docker/buildx"
+      block:
+        - name: Sign in to GHCR
+          ansible.builtin.command:
+            cmd: docker login ghcr.io --username ruchira088 --password-stdin
+            stdin: "{{ lookup('amazon.aws.ssm_parameter', '/github/packages/read-write-token', region='ap-southeast-2', decrypt=true) }}"
+          when: publish | default(true) | bool
+          no_log: true
+        - name: Build the branch and commit tags
+          ansible.builtin.command:
+            chdir: "{{ playbook_dir }}/.."
+            cmd: >-
+              docker buildx build
+              {{ '--push --platform linux/amd64,linux/arm64' if publish | default(true) | bool else '--load' }}
+              --build-arg CLIENT_SOURCE={{ 'tested' if prebuilt_distribution | default(false) | bool else 'build' }}
+              --build-arg BRANCH={{ branch_slug }}
+              --build-arg COMMIT={{ commit }}
+              -t {{ repository }}:{{ branch_slug }} -t {{ image }}
+              -f playbooks/docker/Dockerfile .
+      always:
+        - name: Remove registry credentials
+          ansible.builtin.file:
+            path: "{{ docker_config.path }}"
+            state: absent
+          when: publish | default(true) | bool

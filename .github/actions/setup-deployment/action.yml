@@ -1,0 +1,25 @@
+name: Set up deployment
+description: Install Ansible and assume the AWS role using GitHub OIDC
+runs:
+  using: composite
+  steps:
+    - name: Reject stale or deleted branch builds
+      if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      shell: bash
+      run: |
+        head="$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)"
+        if [[ "$head" != "$GITHUB_SHA" ]]; then
+          echo "::error::This commit is no longer the branch head."
+          exit 1
+        fi
+    - name: Install Ansible and AWS dependencies
+      shell: bash
+      run: |
+        pipx install ansible-core
+        pipx inject ansible-core boto3 botocore
+        ansible-galaxy collection install amazon.aws:12.1.0
+    - uses: aws-actions/configure-aws-credentials@v6.3.2
+      with:
+        aws-region: ap-southeast-2
+        role-session-name: habit-tracker-${{ github.run_id }}
+        role-to-assume: arn:aws:iam::365562660444:role/github_iam_role

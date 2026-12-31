@@ -1,0 +1,26 @@
+---
+- hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files: [vars/release.yml]
+  vars:
+    stage: dev
+    remove_dev: true
+  tasks:
+    - name: Refuse to remove shared environments
+      ansible.builtin.assert:
+        that:
+          - stage == 'dev'
+          - raw_branch | length > 0
+          - raw_branch != 'main'
+          - branch_slug is match('^[a-z0-9-]+-[a-f0-9]{12}$')
+          - k8s_namespace == 'habit-tracker-' + branch_slug
+    - name: Remove the branch namespace
+      ansible.builtin.import_tasks: tasks/cluster.yml
+    - name: Remove the branch image indexes and unshared manifests
+      ansible.builtin.command: >-
+        python3 ../scripts/delete_ghcr_branch_images.py
+        --owner ruchira088 --package habit-tracker-api --branch {{ branch_slug }}
+      environment:
+        GITHUB_TOKEN: "{{ lookup('amazon.aws.ssm_parameter', '/github/packages/read-write-token', region='ap-southeast-2', decrypt=true) }}"
+      no_log: true

@@ -1,0 +1,19 @@
+---
+- name: Identify the deployed commit
+  ansible.builtin.command: git show -s --format=%cs HEAD
+  register: commit_date
+  changed_when: false
+- name: Publish release notes once for the deployed commit
+  vars:
+    release_tag: "{{ commit_date.stdout }}.{{ commit[:12] }}"
+  block:
+    - name: Look for an existing release
+      ansible.builtin.command: gh release view {{ release_tag }}
+      register: existing_release
+      failed_when: false
+      changed_when: false
+    - name: Generate GitHub release notes
+      ansible.builtin.command: >-
+        gh release create {{ release_tag }} --target {{ commit }}
+        --title {{ release_tag }} --generate-notes
+      when: existing_release.rc != 0

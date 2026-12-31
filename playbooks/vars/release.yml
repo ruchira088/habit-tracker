@@ -1,0 +1,11 @@
+---
+# Use the original ref in the hash so names stay distinct after normalization and truncation.
+raw_branch: "{{ lookup('env', 'GITHUB_REF_NAME') }}"
+normalized_branch: "{{ (raw_branch | lower | regex_replace('[^a-z0-9]+', '-'))[:28] | trim('-') }}"
+branch_slug: "{{ 'main' if raw_branch == 'main' else (normalized_branch or 'branch') + '-' + (raw_branch | hash('sha256'))[:12] }}"
+commit: "{{ lookup('env', 'GITHUB_SHA') }}"
+repository: ghcr.io/ruchira088/habit-tracker-api
+image: "{{ repository }}:{{ branch_slug }}-{{ commit }}"
+k8s_namespace: "{{ 'habit-tracker' if stage == 'production' else 'habit-tracker-' + ('staging' if stage == 'staging' else branch_slug) }}"
+hostname: "{{ {'dev': branch_slug + '.', 'staging': 'staging.', 'production': ''}[stage] }}habit-tracker.home.ruchij.com"
+kubeconfig_parameter: "{{ '/infrastructure/prod/k8s/config' if stage == 'production' else '/infrastructure/dev/k8s/config' }}"

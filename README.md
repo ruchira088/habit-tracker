@@ -27,15 +27,21 @@ Demo changes are stored in this browser. Select **Sign in** then **Create accoun
 
 Build with `docker build -f playbooks/docker/Dockerfile -t habit-tracker .`. The Kubernetes playbook provisions PostgreSQL 17 and supplies `DATABASE_URL` to the API. Terminate TLS at the ingress and expose only port 8080 to it. Keep port 9090 internal.
 
-GitHub Actions checks pushes and PRs. Manual dispatch also publishes to GHCR and runs the Ansible playbook for dev, staging or production. Configure deployment approvals, ingress, DNS and the cert-manager issuer `lets-encrypt`. Adjust the home.ruchij.com hosts in `playbooks/deploy.yml` for your cluster.
+[Build Pipeline](https://github.com/ruchira088/habit-tracker/actions/workflows/build-pipeline.yml) checks pushes and pull requests. PR events only run checks. For a branch push or manual rerun on a branch, the publish job downloads the tested client archive and builds one multi-platform GHCR image for linux/amd64 and linux/arm64. Tags include the branch alias and a branch-specific full Git SHA. Deployments use the latter.
+
+- Feature branches deploy to isolated dev namespaces. A normalized prefix and a hash of the original ref distinguish branches. Merging a same-repository PR or deleting its branch triggers automatic removal of the matching dev namespace **including its disposable database** and branch images. Shared image versions are retained.
+- Main deploys to [staging](https://staging.habit-tracker.home.ruchij.com). After staging is ready, use **Review deployments** in GitHub Actions to approve [production](https://habit-tracker.home.ruchij.com). The production playbook publishes a dated GitHub release for the deployed SHA after the rollout succeeds.
+- Keep the GitHub Staging and Production environments restricted to main, with a required reviewer on Production. The approval rule lives in repository settings. Configure ingress, DNS and the cert-manager issuer `lets-encrypt`. Hostnames and image naming live in `playbooks/vars/release.yml`.
+
+For a local image build without publishing, use `GITHUB_REF_NAME=$(git branch --show-current) GITHUB_SHA=$(git rev-parse HEAD) ansible-playbook playbooks/build-docker-images.yml`. CI calls `build-and-publish-docker-images.yml` with `prebuilt_distribution=true`. The environment entry points are `dev-deploy.yml`, `staging-deploy.yml`, `production-deploy.yml` and `dev-remove.yml`.
 
 Ansible reads the cluster kubeconfig from an existing AWS Systems Manager SecureString in `ap-southeast-2`. Dev and staging use `/infrastructure/dev/k8s/config`. Production uses `/infrastructure/prod/k8s/config`. The deployment role needs read and decrypt access to the selected parameter, and the runner needs network access to the cluster. The playbook sets `KUBECONFIG` for all deployment tasks and removes the temporary mode-0600 file on success or task failure. No GitHub kubeconfig secret is required.
 
 ### GHCR credentials
 
-The publish and deploy jobs assume `github_iam_role` through GitHub OIDC. Both read existing SecureStrings in `ap-southeast-2` and require `ssm:GetParameter` and decryption access.
+The publish, deploy and cleanup jobs assume `github_iam_role` through GitHub OIDC. Both read existing SecureStrings in `ap-southeast-2` and require `ssm:GetParameter` and decryption access.
 
-- Publishing streams `/github/packages/read-write-token` into `docker login --password-stdin` after the build. The runner removes the temporary Docker configuration on exit.
+- Publishing streams `/github/packages/read-write-token` into `docker login --password-stdin` after the build. Ansible removes the temporary Docker configuration on exit. Branch cleanup uses the same token and requires package read and delete access.
 - Deployment reads `/github/ghcr/docker-config` as a base64-encoded Docker config JSON and refreshes the namespace's `docker-registry-credentials` Secret before the rollout. Only the API Deployment references this pull Secret. Run deployment again after rotating the SSM pull credentials.
 
 ### In-cluster PostgreSQL

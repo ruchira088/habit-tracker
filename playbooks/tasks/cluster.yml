@@ -1,0 +1,44 @@
+---
+- name: Allocate a private temporary kubeconfig
+  ansible.builtin.tempfile:
+    state: file
+    prefix: habit-tracker-kubeconfig-
+  register: kubeconfig
+  check_mode: false
+  changed_when: false
+
+- name: Deploy using the cluster selected by stage
+  environment:
+    KUBECONFIG: "{{ kubeconfig.path }}"
+  block:
+    - name: Load the kubeconfig from AWS Systems Manager Parameter Store
+      ansible.builtin.copy:
+        content: "{{ lookup('amazon.aws.ssm_parameter', kubeconfig_parameter, region='ap-southeast-2', decrypt=true) }}"
+        dest: "{{ kubeconfig.path }}"
+        mode: "0600"
+      no_log: true
+      check_mode: false
+      changed_when: false
+
+    - name: Verify the kubeconfig selects a context
+      ansible.builtin.command: kubectl config current-context
+      changed_when: false
+      check_mode: false
+      no_log: true
+
+    - name: Roll out the application
+      ansible.builtin.import_tasks: rollout.yml
+      when: not (remove_dev | default(false) | bool)
+    - name: Delete only the namespace labelled for this dev branch
+      ansible.builtin.command: >-
+        kubectl delete namespace --field-selector=metadata.name={{ k8s_namespace }}
+        --selector=project=habit-tracker,stage=dev,branch={{ branch_slug }}
+        --ignore-not-found --wait=true --timeout=5m
+      when: remove_dev | default(false) | bool
+  always:
+    - name: Remove the temporary kubeconfig
+      ansible.builtin.file:
+        path: "{{ kubeconfig.path }}"
+        state: absent
+      check_mode: false
+      changed_when: false

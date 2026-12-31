@@ -6,3 +6,4 @@
 !tsconfig.json
 !react-router.config.ts
 !vite.config.ts
+!build/client/**
