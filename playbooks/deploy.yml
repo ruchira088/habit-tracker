@@ -15,7 +15,17 @@
     - name: Deploy the release
       ansible.builtin.import_tasks: tasks/cluster.yml
     - name: Deploy the frontend after API readiness
-      ansible.builtin.import_tasks: tasks/frontend.yml
+      ansible.builtin.include_tasks: tasks/frontend.yml
+      when: not migrating_site
+    - name: Verify the old site redirects to the matching CloudFront domain
+      ansible.builtin.uri:
+        url: "https://{{ hostname }}/demo"
+        follow_redirects: none
+        status_code: 308
+      register: redirect_probe
+      until: redirect_probe.status == 308 and redirect_probe.location == 'https://' + frontend_hostname + '/demo'
+      retries: 12
+      delay: 5
     - name: Create a GitHub release after production is ready
       ansible.builtin.import_tasks: tasks/github-release.yml
       when: stage == 'production'

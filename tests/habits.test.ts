@@ -14,6 +14,26 @@ it("aligns Sunday columns, handles leap days and keeps a streak until today ends
   expect(shift("2024-03-01", -1)).toBe("2024-02-29");
   expect(streak({ "2026-12-31": 3, "2026-12-30": 2 }, "2027-01-01")).toBe(2);
 });
+it("redirects old pages to Dayleaf while keeping API requests on the origin", async () => {
+  const url =
+    process.env.TEST_DATABASE_URL ??
+    "postgresql://dayleaf:local-only@127.0.0.1:55433/dayleaf";
+  const { app } = await createApp(url, true, false, "dayleaf.example.com");
+  try {
+    for (const path of ["/", "/demo?from=bookmark", "/sign-in", "/sign-up"]) {
+      const response = await app.inject(path);
+      expect(response.statusCode).toBe(308);
+      expect(response.headers.location).toBe(
+        `https://dayleaf.example.com${path}`,
+      );
+    }
+    expect((await app.inject("/assets/old.js")).statusCode).toBe(404);
+    expect((await app.inject("/api/session")).json()).toEqual({ email: null });
+  } finally {
+    await app.close();
+  }
+});
+
 it("isolates habits, revokes sessions and persists check-ins across sign-ins", async () => {
   const url =
     process.env.TEST_DATABASE_URL ??

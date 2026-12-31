@@ -21,7 +21,7 @@
         state: link
         force: true
       when: publish | default(true) | bool
-    - name: Package the API and frontend
+    - name: Package the API
       environment:
         DOCKER_CONFIG: "{{ docker_config.path | default(lookup('env', 'HOME') + '/.docker') }}"
         BUILDX_CONFIG: "{{ lookup('env', 'HOME') }}/.docker/buildx"
@@ -38,7 +38,6 @@
             cmd: >-
               docker buildx build
               {{ '--push --platform linux/amd64,linux/arm64' if publish | default(true) | bool else '--load' }}
-              --build-arg CLIENT_SOURCE={{ 'tested' if prebuilt_distribution | default(false) | bool else 'build' }}
               --build-arg BRANCH={{ branch_slug }}
               --build-arg COMMIT={{ commit }}
               -t {{ repository }}:{{ branch_slug }} -t {{ image }}

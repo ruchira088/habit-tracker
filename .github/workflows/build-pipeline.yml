@@ -87,12 +87,8 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: docker/setup-qemu-action@v4.4.0
       - uses: docker/setup-buildx-action@v4.4.1
-      - uses: actions/download-artifact@v8.0.2
-        with:
-          name: client-distribution
-      - run: tar -xf client.tar
       - uses: ./.github/actions/setup-deployment
-      - run: ansible-playbook playbooks/build-and-publish-docker-images.yml -e prebuilt_distribution=true
+      - run: ansible-playbook playbooks/build-and-publish-docker-images.yml
 
   deploy-to-dev:
     name: Deploy to dev branch

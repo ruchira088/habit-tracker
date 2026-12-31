@@ -25,6 +25,7 @@ export async function createApp(
   databaseUrl: string,
   secure = false,
   logger = true,
+  frontendHost?: string,
 ) {
   const store = await openStore(databaseUrl),
     { db } = store;
@@ -44,7 +45,10 @@ export async function createApp(
   await app.register(cookie);
   const root = resolve("build/client");
   const index = resolve(root, "index.html");
-  const html = existsSync(index) ? readFileSync(index, "utf8") : "";
+  const html =
+    !frontendHost && !secure && existsSync(index)
+      ? readFileSync(index, "utf8")
+      : "";
   const scripts = Array.from(
     html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g),
     (match) =>
@@ -220,9 +224,15 @@ export async function createApp(
     return store.list(email);
   });
 
-  if (html) {
+  const pages = ["/", "/demo", "/sign-in", "/sign-up"];
+  if (frontendHost) {
+    for (const path of pages)
+      app.get(path, (req, res) =>
+        res.redirect(`https://${frontendHost}${req.url}`, 308),
+      );
+  } else if (html) {
     await app.register(files, { root, index: false });
-    for (const url of ["/", "/demo", "/sign-in", "/sign-up"])
+    for (const url of pages)
       app.get(url, (_, res) => res.type("text/html").send(html));
   }
   return { app, registry };

@@ -14,6 +14,18 @@
   no_log: true
 - name: Deploy PostgreSQL before the API
   ansible.builtin.import_tasks: tasks/postgres.yml
+- name: Identify an existing deployment that still serves the SPA
+  ansible.builtin.command: >-
+    kubectl -n {{ k8s_namespace }} get deployment habit-tracker --ignore-not-found
+    -o jsonpath='{.metadata.name} {.spec.template.spec.containers[*].env[*].name}'
+  register: existing_api
+  changed_when: false
+- name: Decide whether CloudFront must be ready before replacing the old site
+  ansible.builtin.set_fact:
+    migrating_site: "{{ existing_api.stdout | trim != '' and 'FRONTEND_HOST' not in existing_api.stdout.split() }}"
+- name: Publish and verify Dayleaf before retiring the existing SPA
+  ansible.builtin.include_tasks: frontend.yml
+  when: migrating_site
 - name: Render and apply the release
   ansible.builtin.command:
     cmd: kubectl apply -f -

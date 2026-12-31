@@ -7,6 +7,8 @@ const { app, registry } = await createApp(
   process.env.DATABASE_URL ??
     "postgresql://dayleaf:local-only@127.0.0.1:55432/dayleaf",
   production,
+  true,
+  process.env.FRONTEND_HOST,
 );
 const metrics = createServer(async (req, res) => {
   if (req.url !== "/metrics") {

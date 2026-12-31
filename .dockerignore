@@ -1,9 +1,4 @@
 *
 !package*.json
-!app
-!public
 !api
-!tsconfig.json
-!react-router.config.ts
-!vite.config.ts
-!build/client/**
+!app/models/**

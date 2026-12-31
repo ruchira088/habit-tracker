@@ -31,6 +31,8 @@ spec:
         - name: api
           image: "{{ image }}"
           env:
+            - name: FRONTEND_HOST
+              value: "{{ frontend_hostname }}"
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
