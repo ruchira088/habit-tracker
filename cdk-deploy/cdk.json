@@ -1,0 +1,7 @@
+{
+  "app": "node stack.ts",
+  "context": {
+    "@aws-cdk/core:target-partitions": ["aws"],
+    "@aws-cdk/aws-s3:keepNotificationInImportedBucket": false
+  }
+}

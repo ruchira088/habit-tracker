@@ -15,6 +15,13 @@
           - raw_branch != 'main'
           - branch_slug is match('^[a-z0-9-]+-[a-f0-9]{12}$')
           - k8s_namespace == 'habit-tracker-' + branch_slug
+    - name: Delete the matching dev frontend stack
+      ansible.builtin.command: >-
+        aws cloudformation delete-stack --region us-east-1 --stack-name DayleafFrontend-{{ branch_slug }}
+    - name: Wait for removal of the dev distribution and site bucket
+      ansible.builtin.command: >-
+        aws cloudformation wait stack-delete-complete --region us-east-1 --stack-name DayleafFrontend-{{ branch_slug }}
+      changed_when: false
     - name: Remove the branch namespace
       ansible.builtin.import_tasks: tasks/cluster.yml
     - name: Remove the branch image indexes and unshared manifests

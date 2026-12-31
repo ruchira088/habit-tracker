@@ -14,6 +14,8 @@
           - image == repository + ':' + branch_slug + '-' + commit
     - name: Deploy the release
       ansible.builtin.import_tasks: tasks/cluster.yml
+    - name: Deploy the frontend after API readiness
+      ansible.builtin.import_tasks: tasks/frontend.yml
     - name: Create a GitHub release after production is ready
       ansible.builtin.import_tasks: tasks/github-release.yml
       when: stage == 'production'

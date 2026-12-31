@@ -36,12 +36,22 @@ Build with `docker build -f playbooks/docker/Dockerfile -t habit-tracker .`. The
 [Build Pipeline](https://github.com/ruchira088/habit-tracker/actions/workflows/build-pipeline.yml) checks pushes and pull requests. PR events only run checks. For a branch push or manual rerun on a branch, the publish job downloads the tested client archive and builds one multi-platform GHCR image for linux/amd64 and linux/arm64. Tags include the branch alias and a branch-specific full Git SHA. Deployments use the latter.
 
 - Feature branches deploy to isolated dev namespaces. A normalized prefix and a hash of the original ref distinguish branches. Merging a same-repository PR or deleting its branch triggers automatic removal of the matching dev namespace **including its disposable database** and branch images. Shared image versions are retained.
-- Main deploys to [staging](https://staging.habit-tracker.home.ruchij.com). After staging is ready, use **Review deployments** in GitHub Actions to approve [production](https://habit-tracker.home.ruchij.com). A newer successful staging run supersedes an older pending approval. The Production environment tracks the approval step. Check the separate **Deploy to production** job for rollout status. An active rollout runs to completion before another one starts. The production playbook publishes a dated GitHub release for the deployed SHA after the rollout succeeds.
+- Main deploys to [staging](https://staging.dayleaf.ruchij.com). After staging is ready, use **Review deployments** in GitHub Actions to approve [production](https://dayleaf.ruchij.com). A newer successful staging run supersedes an older pending approval. The Production environment tracks the approval step. Check the separate **Deploy to production** job for rollout status. An active rollout runs to completion before another one starts. The production playbook publishes a dated GitHub release for the deployed SHA after the rollout succeeds.
 - Keep the GitHub Staging and Production environments restricted to main, with a required reviewer on Production. The approval rule lives in repository settings. Configure ingress, DNS and the cert-manager issuer `lets-encrypt`. Hostnames and image naming live in `playbooks/vars/release.yml`.
 
 For a local image build without publishing, use `GITHUB_REF_NAME=$(git branch --show-current) GITHUB_SHA=$(git rev-parse HEAD) ansible-playbook playbooks/build-docker-images.yml`. CI calls `build-and-publish-docker-images.yml` with `prebuilt_distribution=true`. The environment entry points are `dev-deploy.yml`, `staging-deploy.yml`, `production-deploy.yml` and `dev-remove.yml`.
 
 Ansible reads the cluster kubeconfig from an existing AWS Systems Manager SecureString in `ap-southeast-2`. Dev and staging use `/infrastructure/dev/k8s/config`. Production uses `/infrastructure/prod/k8s/config`. The deployment role needs read and decrypt access to the selected parameter, and the runner needs network access to the cluster. The playbook sets `KUBECONFIG` for all deployment tasks and removes the temporary mode-0600 file on success or task failure. No GitHub kubeconfig secret is required.
+
+### Frontend on S3 and CloudFront
+
+Each environment deploys a CDK stack in us-east-1. Staging uses `staging.dayleaf.ruchij.com`, production uses `dayleaf.ruchij.com`, and dev uses the branch slug under `dayleaf.ruchij.com`. The existing Kubernetes hosts continue to serve the API and provide a fallback copy of the SPA. Sign in again on the new hostname because cookies and demo storage are host-specific.
+
+The pipeline restores the tested client archive before each rollout. CDK stages the assets in its bootstrap bucket and uploads them to a private site bucket through two deployments. The HTML entry point is published last, with a CSP derived from its inline scripts, followed by a CloudFront invalidation. Previously hashed files remain available for open tabs. The production stack has termination protection and retains its site bucket. Dev cleanup deletes the matching branch stack.
+
+CloudFront uses origin access control for S3. A viewer-request function maps SPA routes to the entry point. The separate HTTPS `/api/*` behavior forwards cookies and request headers to the environment's Kubernetes ingress with caching disabled. No API hostname is baked into the bundle.
+
+For a staging synthesis, run `npm run build`, then from `cdk-deploy/` run `npm ci`, `npm run typecheck` and `STAGE=staging BRANCH_SLUG=main npm run cdk -- synth --quiet`. The CDK CLI needs AWS access to look up the public Route 53 zone. Deployments use the existing CDK bootstrap roles and require a reachable HTTPS API origin.
 
 ### GHCR credentials
 

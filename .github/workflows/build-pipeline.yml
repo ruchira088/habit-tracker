@@ -26,6 +26,8 @@ jobs:
       - name: API and calendar tests
         run: npm test -- --coverage --coverage.reporter=json-summary --coverage.reporter=html --reporter=default --reporter=junit --outputFile.junit=reports/vitest.xml
       - run: npm run build
+      - run: npm ci && npm run typecheck
+        working-directory: cdk-deploy
       - run: npx playwright install --with-deps chromium
       - name: Browser tests
         env:
@@ -106,6 +108,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/setup-deployment
+      - uses: ./.github/actions/prepare-frontend
       - run: ansible-playbook playbooks/dev-deploy.yml
 
   deploy-to-staging:
@@ -115,7 +118,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: Staging
-      url: https://staging.habit-tracker.home.ruchij.com
+      url: https://staging.dayleaf.ruchij.com
     concurrency:
       group: deploy-to-staging
       cancel-in-progress: false
@@ -125,6 +128,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/setup-deployment
+      - uses: ./.github/actions/prepare-frontend
       - run: ansible-playbook playbooks/staging-deploy.yml
 
   # Only this gate is replaceable. Keep deployment credentials and mutations
@@ -135,7 +139,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: Production
-      url: https://habit-tracker.home.ruchij.com
+      url: https://dayleaf.ruchij.com
     concurrency:
       group: production-approval
       cancel-in-progress: true
@@ -157,6 +161,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/setup-deployment
+      - uses: ./.github/actions/prepare-frontend
       - run: ansible-playbook playbooks/production-deploy.yml
         env:
           GH_TOKEN: ${{ github.token }}

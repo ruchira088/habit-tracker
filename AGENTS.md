@@ -32,6 +32,8 @@ npm run lint
 python3 -m unittest discover -s scripts
 npm test
 npm run build
+npm ci --prefix cdk-deploy
+npm run typecheck --prefix cdk-deploy
 npx playwright install chromium
 npm run e2e
 ```
@@ -42,4 +44,5 @@ Tests write data. Use the disposable PostgreSQL instance on port 55433 or set `T
 
 - Check playbook syntax with `ansible-playbook --syntax-check playbooks/deploy.yml`. Running the playbook normally changes a live cluster. Use mocked Kubernetes commands for local rollout tests.
 - Branch pushes and manual dispatch publish a multi-platform image. Main deploys to staging, then waits for production approval. Only the approval job may be superseded. Keep production mutations in the serialized rollout job with cancellation disabled. Other branches use disposable dev namespaces removed on merge or deletion. Keep branch naming consistent through `playbooks/vars/release.yml`. Ansible installs the registry Secret, PostgreSQL and the API in that order. Keep readiness database-aware and liveness independent of PostgreSQL.
+- The frontend stack in `cdk-deploy/stack.ts` deploys the tested client to S3 and CloudFront after Kubernetes readiness. Keep the SPA route list aligned with `app/routes.ts` and `api/web/routes.ts`. Keep `/api/*` uncached and separate from SPA rewrites. Dev teardown must target only the stack for that branch.
 - AWS SSM supplies the kubeconfig, GHCR credentials and PostgreSQL credentials. Preserve `no_log` on secret-bearing tasks and cleanup on failure. Keep decrypted values, rendered Secrets, local databases and kubeconfigs out of Git and logs.

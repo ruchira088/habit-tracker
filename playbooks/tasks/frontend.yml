@@ -1,0 +1,21 @@
+---
+- name: Deploy the tested client through CDK in us-east-1
+  ansible.builtin.command:
+    chdir: "{{ playbook_dir }}/../cdk-deploy"
+    cmd: npm run cdk -- deploy --require-approval never --progress events
+  environment:
+    STAGE: "{{ stage }}"
+    BRANCH_SLUG: "{{ branch_slug }}"
+
+- name: Confirm CloudFront serves the SPA and reaches the matching API
+  ansible.builtin.uri:
+    url: "https://{{ frontend_hostname }}{{ item.path }}"
+    return_content: true
+    timeout: 15
+  loop:
+    - {path: /demo, expected: "Dayleaf"}
+    - {path: /api/session, expected: '"email":null'}
+  register: probe
+  until: probe.status == 200 and item.expected in probe.content
+  retries: 45
+  delay: 10
