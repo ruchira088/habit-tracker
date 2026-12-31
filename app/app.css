@@ -573,3 +573,67 @@ fieldset button[aria-pressed="true"] {
 .square {
   scroll-margin-inline-start: 42px;
 }
+.goal-choice {
+  grid-template-columns: 1fr 1fr;
+}
+.goal-choice button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 12%, var(--card));
+}
+.limit-field label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.limit-field input {
+  margin: 0;
+  width: 100px;
+}
+.limit-field p {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.reduction {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin-top: 20px;
+  border-block: 1px solid var(--line);
+  padding: 13px 0;
+  font-size: 13px;
+}
+.reduction b {
+  color: var(--text);
+  font-size: 15px;
+}
+.reduction button {
+  margin-left: auto;
+  height: 33px;
+  padding: 0 11px;
+}
+.reduction small {
+  display: block;
+  font-size: 12px;
+  margin-top: 3px;
+  color: var(--dim);
+}
+.reduction .over {
+  color: #ffad77;
+}
+.light .reduction .over {
+  color: #a53d0b;
+}
+@media (max-width: 620px) {
+  .reduction {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+  }
+  .reduction button {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .reduction p {
+    grid-column: 1/-1;
+  }
+}

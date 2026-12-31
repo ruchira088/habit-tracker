@@ -77,6 +77,10 @@ const steps = [
 ];
 const questions = [
   [
+    "Can I cut back on a habit?",
+    "Choose Reduce when you add a habit, set a weekly limit and log each occurrence. You can lower the limit over time without losing past entries.",
+  ],
+  [
     "What do the colors mean?",
     "Each habit has its own color. An empty square means no check-ins. The four shades show one, two, three, or four or more check-ins on that day.",
   ],

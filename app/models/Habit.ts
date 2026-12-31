@@ -1,5 +1,7 @@
 import { z } from "zod";
 export const details = z.object({
+  // Seven days with up to 99 recorded occurrences per day.
+  weeklyLimit: z.int().min(0).max(693).nullable().optional(),
   name: z.string().trim().min(1).max(60),
   color: z.int().min(0).max(5),
   icon: z.int().min(0).max(11),

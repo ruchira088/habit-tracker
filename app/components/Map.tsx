@@ -19,7 +19,7 @@ import {
   Plus,
 } from "lucide-react";
 import type { Habit } from "../models/Habit";
-import { format, streak } from "../services/calendar";
+import { format, streak, reductionWeek, shift } from "../services/calendar";
 export const icons = [
   Footprints,
   BookOpen,
@@ -78,6 +78,7 @@ export function MapCard({
   const Icon = icons[h.icon]!,
     done = h.days[today],
     scroll = useRef<HTMLDivElement>(null);
+  const reduce = h.weeklyLimit != null;
   const weeks = dates.length / 7;
   useLayoutEffect(() => {
     const el = scroll.current!;
@@ -89,7 +90,6 @@ export function MapCard({
       <div className="top">
         {previewTabs ?? (
           <>
-            {" "}
             <span className="symbol">
               <Icon />
             </span>
@@ -97,12 +97,25 @@ export function MapCard({
           </>
         )}
         <button
-          className={"log " + (done ? "done" : "")}
+          className={"log " + (done && !reduce ? "done" : "")}
           disabled={busy}
           onClick={() => (done ? edit(today) : log())}
         >
-          {done ? <Check /> : <Plus />}
-          {done ? "Logged" : "Log today"}
+          {reduce ? (
+            done ? (
+              `Today · ${done}`
+            ) : (
+              <>
+                <Plus />
+                Log occurrence
+              </>
+            )
+          ) : (
+            <>
+              {done ? <Check /> : <Plus />}
+              {done ? "Logged" : "Log today"}
+            </>
+          )}
         </button>
         {!previewTabs && (
           <button
@@ -114,6 +127,14 @@ export function MapCard({
           </button>
         )}
       </div>
+      {h.weeklyLimit != null && (
+        <ReductionSummary
+          days={h.days}
+          today={today}
+          limit={h.weeklyLimit}
+          edit={() => edit()}
+        />
+      )}
       <div className="scroll" ref={scroll}>
         <div
           className="map"
@@ -144,7 +165,7 @@ export function MapCard({
                   format(d, { dateStyle: "medium" }) +
                   " · " +
                   count +
-                  " check-in" +
+                  (reduce ? " occurrence" : " check-in") +
                   (count === 1 ? "" : "s");
               return (
                 <button
@@ -181,16 +202,26 @@ export function MapCard({
         </div>
       </div>
       <footer>
-        <span>
-          <Flame />
-          <b>{streak(h.days, today)}</b> day streak
-        </span>
-        <span>
-          <CalendarCheck />
-          <b>{total}</b> {total === 1 ? "active day" : "active days"}
-        </span>
+        {reduce ? (
+          <span>
+            <CalendarCheck />
+            <b>{dates.reduce((sum, d) => sum + (h.days[d] ?? 0), 0)}</b> logged
+            in view
+          </span>
+        ) : (
+          <>
+            <span>
+              <Flame />
+              <b>{streak(h.days, today)}</b> day streak
+            </span>
+            <span>
+              <CalendarCheck />
+              <b>{total}</b> {total === 1 ? "active day" : "active days"}
+            </span>
+          </>
+        )}
         <div className="legend">
-          Less
+          {reduce ? "Fewer" : "Less"}
           {[0, 1, 2, 3, 4].map((n) => (
             <i
               key={n}
@@ -202,5 +233,59 @@ export function MapCard({
         </div>
       </footer>
     </article>
+  );
+}
+
+function ReductionSummary({
+  days,
+  today,
+  limit,
+  edit,
+}: {
+  days: Habit["days"];
+  today: string;
+  limit: number;
+  edit: () => void;
+}) {
+  const { current, previous, start, end } = reductionWeek(days, today);
+  const short = (day: string) =>
+    format(day, { month: "short", day: "numeric" });
+  const priorRange =
+    start === today
+      ? short(shift(today, -7))
+      : short(shift(start, -7)) + " – " + short(shift(today, -7));
+  return (
+    <div className="reduction">
+      <div>
+        <b>Reduce · {current} logged</b>
+        <small>
+          {short(start)} – {short(end)}
+          {current > limit && (
+            <span className="over"> · {current - limit} over limit</span>
+          )}
+        </small>
+      </div>
+      <p>
+        {previous && current ? (
+          <>
+            <b>
+              {current === previous
+                ? "Same count as"
+                : Math.abs(current - previous) +
+                  (current < previous ? " fewer than" : " more than")}
+            </b>{" "}
+            last week
+          </>
+        ) : previous ? (
+          "Last week"
+        ) : (
+          "No previous entries"
+        )}
+        <small>
+          {priorRange} · {previous} logged
+        </small>
+      </p>
+      <button onClick={edit}>Weekly limit · {limit}</button>
+    </div>
   );
 }

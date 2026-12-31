@@ -53,3 +53,16 @@ export function samples(today: string): Habit[] {
     return { id: crypto.randomUUID(), name, days, color: i, icon: i };
   });
 }
+
+// Compare the same weekdays, even when the week spans a year boundary.
+export function reductionWeek(days: Habit["days"], today: string) {
+  const offset = (new Date(today).getUTCDay() + 6) % 7;
+  const start = shift(today, -offset);
+  let current = 0,
+    previous = 0;
+  for (let i = 0; i <= offset; i++) {
+    current += days[shift(start, i)] ?? 0;
+    previous += days[shift(start, i - 7)] ?? 0;
+  }
+  return { current, previous, start, end: shift(start, 6) };
+}

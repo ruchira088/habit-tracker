@@ -1,6 +1,11 @@
 import { it, expect } from "vitest";
 import { createApp } from "../api/web/routes.ts";
-import { calendar, shift, streak } from "../app/services/calendar";
+import {
+  calendar,
+  shift,
+  streak,
+  reductionWeek,
+} from "../app/services/calendar";
 
 it("aligns Sunday columns, handles leap days and keeps a streak until today ends", () => {
   const dates = calendar("2027-01-01", 53);
@@ -55,8 +60,18 @@ it("isolates habits, revokes sessions and persists check-ins across sign-ins", a
     const readPeer = () =>
       peer.inject({ url: "/api/habits", headers: { cookie } });
     expect((await readPeer()).json()).toEqual([
-      { ...h, id, days: { "2026-12-31": 3 } },
+      { ...h, weeklyLimit: null, id, days: { "2026-12-31": 3 } },
     ]);
+    for (const weeklyLimit of [-1, 694, 1.5]) {
+      expect(
+        (await request("PUT", path, cookie, { ...h, weeklyLimit })).statusCode,
+      ).toBe(400);
+    }
+    await request("PUT", path, cookie, { ...h, weeklyLimit: 0 });
+    await request("PUT", path, cookie, h);
+    expect((await readPeer()).json()[0].weeklyLimit).toBe(0);
+    await request("PUT", path, cookie, { ...h, weeklyLimit: null });
+    expect((await readPeer()).json()[0].days).toEqual({ "2026-12-31": 3 });
     const concurrent = await Promise.all(
       [app, peer].map((server, index) =>
         server.inject({
@@ -98,12 +113,26 @@ it("isolates habits, revokes sessions and persists check-ins across sign-ins", a
     const next =
       "dayleaf=" + (await request("POST", "sign-in", "", a)).cookies[0]!.value;
     expect((await request("GET", "habits", next)).json()).toEqual([
-      { ...h, id, days: { "2026-12-31": 3 } },
+      { ...h, weeklyLimit: null, id, days: { "2026-12-31": 3 } },
     ]);
     expect(
       (await request("PUT", day, next, { count: 0 })).json()[0].days,
     ).toEqual({});
     expect((await request("DELETE", path, next)).json()).toEqual([]);
+    const reduced = { ...h, name: "Sugary drinks", weeklyLimit: 4 };
+    const [created] = (await request("POST", "habits", next, reduced)).json();
+    expect(created).toMatchObject(reduced);
+    expect(
+      (
+        await request("PUT", "habits/" + created.id, other, {
+          ...reduced,
+          weeklyLimit: 0,
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect((await request("GET", "habits", next)).json()[0].weeklyLimit).toBe(
+      4,
+    );
     expect((await app.inject("/service/health")).json().status).toBe("UP");
     expect(
       (await app.inject("/openapi.json")).json().paths["/api/habits"],
@@ -111,4 +140,22 @@ it("isolates habits, revokes sessions and persists check-ins across sign-ins", a
   } finally {
     await Promise.all([app.close(), peer.close()]);
   }
+});
+
+it("counts occurrences from Monday through today against matching weekdays", () => {
+  const days = {
+    "2026-12-21": 4,
+    "2026-12-26": 7,
+    "2026-12-28": 2,
+    "2027-01-01": 1,
+    "2027-01-02": 5,
+  };
+  expect(reductionWeek(days, "2027-01-01")).toEqual({
+    current: 3,
+    previous: 4,
+    start: "2026-12-28",
+    end: "2027-01-03",
+  });
+  expect(reductionWeek(days, "2027-01-03").current).toBe(8);
+  expect(reductionWeek(days, "2027-01-04").previous).toBe(2);
 });

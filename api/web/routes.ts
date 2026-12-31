@@ -181,8 +181,8 @@ export async function createApp(
     const email = await user(req),
       h = details.parse(req.body);
     await db.query(
-      "INSERT INTO habits(id,email,name,color,icon) VALUES ($1,$2,$3,$4,$5)",
-      [randomUUID(), email, h.name, h.color, h.icon],
+      "INSERT INTO habits(id,email,name,color,icon,weekly_limit) VALUES ($1,$2,$3,$4,$5,$6)",
+      [randomUUID(), email, h.name, h.color, h.icon, h.weeklyLimit],
     );
     return store.list(email);
   });

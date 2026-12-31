@@ -82,3 +82,29 @@ test("landing page sample is isolated and signup is reachable", async ({
     page.getByRole("heading", { name: "Create account" }),
   ).toBeVisible();
 });
+test("reduce a habit and lower the weekly limit without losing counts", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/demo");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("New habit").click();
+  await button("Reduce").click();
+  await page.getByLabel("Habit name").fill("Soda");
+  await page.getByLabel("Weekly limit").fill("3");
+  await button("Create habit").click();
+  const card = page.locator("article").filter({ hasText: "Soda" });
+  await card.getByText("Log occurrence").click();
+  await card.getByText("Today · 1").click();
+  await button("Add one").click();
+  await button("Save").click();
+  await card.getByText("Weekly limit · 3").click();
+  await page.getByLabel("Weekly limit").fill("0");
+  await button("Save").click();
+  await page.reload();
+  await expect(card).toContainText("2 over limit");
+  await expect(card).not.toContainText("day streak");
+  await expect(card.locator(".today")).toHaveClass(/l2/);
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
+});

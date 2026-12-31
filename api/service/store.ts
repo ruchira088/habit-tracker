@@ -7,7 +7,7 @@ export async function openStore(url: string) {
   async function list(email: string) {
     const result = await db.query<Habit>(
       `
- SELECT h.id,h.name,h.color,h.icon,
+ SELECT h.id,h.name,h.color,h.icon,h.weekly_limit AS "weeklyLimit",
    COALESCE(jsonb_object_agg(to_char(a.day,'YYYY-MM-DD'),a.count)
      FILTER (WHERE a.day IS NOT NULL), '{}'::jsonb) AS days
  FROM habits h LEFT JOIN activity a ON a.habit=h.id
@@ -19,12 +19,20 @@ export async function openStore(url: string) {
   async function update(
     email: string,
     id: string,
-    h: Pick<Habit, "name" | "color" | "icon">,
+    h: Pick<Habit, "name" | "color" | "icon" | "weeklyLimit">,
   ) {
     return (
       await db.query(
-        "UPDATE habits SET name=$3,color=$4,icon=$5 WHERE email=$1 AND id=$2",
-        [email, id, h.name, h.color, h.icon],
+        "UPDATE habits SET name=$3,color=$4,icon=$5,weekly_limit=CASE WHEN $6 THEN $7 ELSE weekly_limit END WHERE email=$1 AND id=$2",
+        [
+          email,
+          id,
+          h.name,
+          h.color,
+          h.icon,
+          h.weeklyLimit !== undefined,
+          h.weeklyLimit,
+        ],
       )
     ).rowCount;
   }

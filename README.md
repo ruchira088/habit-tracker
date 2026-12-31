@@ -2,6 +2,12 @@
 
 A TypeScript habit tracker with a React Router SPA and a Fastify API backed by PostgreSQL. Each habit has a week-by-week calendar. Choose **Log today** for one check-in or select any square to adjust that day's count. Zero clears the day. Shades represent 0, 1, 2, 3 and 4+ check-ins. A streak counts consecutive active days through today or yesterday. Active days count the displayed weeks.
 
+## Cutting back
+
+Choose **Reduce** on a new or existing habit. Set a weekly maximum, then use **Log occurrence** to record the first occurrence of the day. Select today's count or any previous date to adjust it. Brighter squares mean more occurrences. Blank days mean nothing was logged.
+
+Each week starts on Monday. The card compares logged totals through today with the same weekdays last week. Select **Weekly limit** to lower your target, including to zero. Changing the goal preserves the counts. **Build** remains the default for existing habits and uses streaks.
+
 ## Run locally
 
 Use Node 26, npm and Docker Compose. Start the persistent PostgreSQL 17 database and the app with

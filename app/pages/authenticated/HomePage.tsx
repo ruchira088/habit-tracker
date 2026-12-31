@@ -61,6 +61,7 @@ export default function Home() {
                 name: h.name.trim(),
                 color: h.color,
                 icon: h.icon,
+                weeklyLimit: h.weeklyLimit ?? null,
               });
       } else {
         const updated = {
@@ -180,6 +181,8 @@ function EditorForm({
 }) {
   const [h, set] = useState(initial.h),
     [remove, confirm] = useState(false);
+  const [limit, setLimit] = useState(String(h.weeklyLimit ?? 5));
+  const reduce = h.weeklyLimit != null;
   const day = initial.day,
     count = day ? (h.days[day] ?? 0) : 0;
   function change(n: number) {
@@ -203,7 +206,11 @@ function EditorForm({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          save({ h, day, remove });
+          save({
+            h: reduce ? { ...h, weeklyLimit: Number(limit) } : h,
+            day,
+            remove,
+          });
         }}
       >
         <div className="top">
@@ -231,6 +238,12 @@ function EditorForm({
         ) : day ? (
           <>
             <p>{format(day, { dateStyle: "full" })}</p>
+            {reduce && (
+              <p>
+                Count each time it happened. Set the count to zero to clear this
+                day.
+              </p>
+            )}
             <div className="counter">
               <button
                 type="button"
@@ -241,7 +254,8 @@ function EditorForm({
                 <Minus />
               </button>
               <strong>
-                {count} check-in{count === 1 ? "" : "s"}
+                {count} {reduce ? "occurrence" : "check-in"}
+                {count === 1 ? "" : "s"}
               </strong>
               <button
                 type="button"
@@ -255,6 +269,23 @@ function EditorForm({
           </>
         ) : (
           <>
+            <fieldset className="goal-choice">
+              <legend>Goal</legend>
+              <button
+                type="button"
+                aria-pressed={!reduce}
+                onClick={() => set({ ...h, weeklyLimit: null })}
+              >
+                Build
+              </button>
+              <button
+                type="button"
+                aria-pressed={reduce}
+                onClick={() => set({ ...h, weeklyLimit: Number(limit) })}
+              >
+                Reduce
+              </button>
+            </fieldset>
             <label>
               Habit name
               <input
@@ -262,9 +293,31 @@ function EditorForm({
                 maxLength={60}
                 value={h.name}
                 onChange={(e) => set({ ...h, name: e.target.value })}
-                placeholder="e.g. Morning run"
+                placeholder={reduce ? "e.g. Sugary drinks" : "e.g. Morning run"}
               />
             </label>
+            {reduce && (
+              <div className="limit-field">
+                <label>
+                  Weekly limit
+                  <input
+                    type="number"
+                    required
+                    min={0}
+                    max={693}
+                    value={limit}
+                    onChange={(e) => setLimit(e.target.value)}
+                  />
+                </label>
+                <p>
+                  Choose a maximum for Monday to Sunday. Lower it as you go, all
+                  the way to zero.
+                </p>
+              </div>
+            )}
+            {h.id && reduce !== (initial.h.weeklyLimit != null) && (
+              <p>Existing counts will be kept and shown under your new goal.</p>
+            )}
             <fieldset>
               <legend>Icon</legend>
               {icons.map((Icon, i) => (
