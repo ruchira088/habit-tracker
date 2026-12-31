@@ -127,13 +127,27 @@ jobs:
       - uses: ./.github/actions/setup-deployment
       - run: ansible-playbook playbooks/staging-deploy.yml
 
-  deploy-to-production:
-    name: Deploy to production
+  # Only this gate is replaceable. Keep deployment credentials and mutations
+  # in the separate, non-cancellable rollout job below.
+  approve-production:
+    name: Approve production
     needs: deploy-to-staging
     runs-on: ubuntu-latest
     environment:
       name: Production
       url: https://habit-tracker.home.ruchij.com
+    concurrency:
+      group: production-approval
+      cancel-in-progress: true
+    permissions: {}
+    steps:
+      - name: Record approval
+        run: echo "Production approved for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-to-production:
+    name: Deploy to production
+    needs: approve-production
+    runs-on: ubuntu-latest
     concurrency:
       group: deploy-to-production
       cancel-in-progress: false
