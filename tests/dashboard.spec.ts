@@ -10,7 +10,11 @@ test("demo, account, check-in, reload, sign-out and sign-in", async ({
   );
   await page.getByRole("link", { name: "Try the demo" }).first().click();
   await expect(page).toHaveURL(/\/demo$/);
-  await expect(page.locator("article")).toHaveCount(3);
+  await expect(page.locator("article")).toHaveCount(4);
+  const example = page.locator("article").nth(1);
+  await expect(example).toContainText("Sugary drinks");
+  await expect(example).toContainText("Weekly limit · 3");
+  await expect(example).toContainText("fewer than last week");
   await page
     .getByRole("navigation")
     .getByRole("link", { name: "Sign in" })
@@ -107,4 +111,40 @@ test("reduce a habit and lower the weekly limit without losing counts", async ({
   await expect(card).not.toContainText("day streak");
   await expect(card.locator(".today")).toHaveClass(/l2/);
   expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
+});
+
+test("returning demo users keep their edits and can remove the reduction example", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "dayleaf.demo",
+      JSON.stringify([
+        {
+          id: crypto.randomUUID(),
+          name: "My walk",
+          icon: 0,
+          color: 0,
+          days: { "2026-08-01": 2 },
+        },
+      ]),
+    ),
+  );
+  await page.goto("/demo");
+  await expect(page.getByRole("heading", { name: "My walk" })).toBeVisible();
+  await page.reload();
+  await expect(page.locator("article")).toHaveCount(2);
+  await page.getByRole("button", { name: "Edit Sugary drinks" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Delete habit" }).click();
+  await expect(page.locator("article")).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "My walk" })).toBeVisible();
+  await expect(page.locator("article")).toHaveCount(1);
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem("dayleaf.demo")!)[0].days,
+    ),
+  ).toEqual({ "2026-08-01": 2 });
 });

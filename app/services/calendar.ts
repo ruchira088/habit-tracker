@@ -66,3 +66,37 @@ export function reductionWeek(days: Habit["days"], today: string) {
   }
   return { current, previous, start, end: shift(start, 6) };
 }
+
+// Keep the latest two weeks comparable on every day of the week.
+export function reductionSample(today: string): Habit {
+  const days: Habit["days"] = {};
+  const { start } = reductionWeek(days, today);
+  let seed = 83;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let n = 364; n >= 0; n--) {
+    const date = shift(today, -n);
+    if (date >= shift(start, -7)) break;
+    const age = n / 365;
+    if (random() < 0.42 + age * 0.5)
+      days[date] = 1 + Math.floor(random() * age * 4);
+  }
+  for (const [offset, count] of [
+    [-7, 2],
+    [-5, 1],
+    [-3, 1],
+    [-1, 1],
+    [0, 1],
+    [3, 1],
+  ] as const) {
+    const date = shift(start, offset);
+    if (date <= today) days[date] = count;
+  }
+  return {
+    id: crypto.randomUUID(),
+    name: "Sugary drinks",
+    icon: 4,
+    color: 4,
+    weeklyLimit: 3,
+    days,
+  };
+}

@@ -12,9 +12,16 @@ import {
 import { MapCard, colors, icons, names, tint } from "../../components/Map";
 import { habit, type Habit } from "../../models/Habit";
 import { habits, message } from "../../services/client";
-import { calendar, localDay, format, samples } from "../../services/calendar";
+import {
+  calendar,
+  localDay,
+  format,
+  samples,
+  reductionSample,
+} from "../../services/calendar";
 type Editor = { h: Habit; day?: string; remove?: boolean };
 const demoKey = "dayleaf.demo";
+const reductionSeedKey = "dayleaf.demo.reductionSeeded";
 export default function Home() {
   const email = useOutletContext<string | null>();
   const [items, set] = useState<Habit[]>(),
@@ -29,11 +36,23 @@ export default function Home() {
     async function load() {
       if (email) set(await habits());
       else {
+        const today = localDay();
         const data = localStorage.getItem(demoKey);
         const list = data
           ? habit.array().parse(JSON.parse(data))
-          : samples(localDay());
+          : samples(today);
+        // Seed once so deleting or renaming the example survives a reload.
+        if (!data || !localStorage.getItem(reductionSeedKey)) {
+          const sample = reductionSample(today);
+          if (
+            !list.some(
+              (h) => h.name.toLowerCase() === sample.name.toLowerCase(),
+            )
+          )
+            list.splice(1, 0, sample);
+        }
         localStorage.setItem(demoKey, JSON.stringify(list));
+        localStorage.setItem(reductionSeedKey, "1");
         set(list);
       }
     }
