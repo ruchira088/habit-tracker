@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-config-map
+  namespace: "{{ k8s_namespace }}"
+data:
+  POSTGRES_DB: dayleaf
+  POSTGRES_USER: postgres
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-bootstrap
+  namespace: "{{ k8s_namespace }}"
+data:
+  01-application.sql: |
+    \getenv app_user APP_USER
+    \getenv app_password APP_PASSWORD
+    CREATE ROLE :"app_user" LOGIN PASSWORD :'app_password';
+    GRANT CONNECT ON DATABASE dayleaf TO :"app_user";
+    GRANT USAGE, CREATE ON SCHEMA public TO :"app_user";

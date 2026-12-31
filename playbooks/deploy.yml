@@ -1,0 +1,76 @@
+---
+- hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    kubeconfig_parameter: "{{ '/infrastructure/prod/k8s/config' if stage == 'production' else '/infrastructure/dev/k8s/config' }}"
+    branch_slug: "{{ (lookup('env','GITHUB_REF_NAME') | lower | regex_replace('[^a-z0-9]+','-'))[:32] | trim('-') }}"
+    suffix: "{{ {'dev': '-' + branch_slug, 'staging': '-staging', 'production': ''}[stage] }}"
+    k8s_namespace: "habit-tracker{{ suffix }}"
+    hostname: "{{ {'dev': branch_slug + '.', 'staging': 'staging.', 'production': ''}[stage] }}habit-tracker.home.ruchij.com"
+  tasks:
+    - name: Check release parameters
+      ansible.builtin.assert:
+        that:
+          - stage in ['dev', 'staging', 'production']
+          - image is match('^ghcr.io/[a-z0-9._/-]+:[a-f0-9]{40}$')
+          - stage != 'dev' or branch_slug | length > 0
+          - stage != 'dev' or branch_slug != 'staging'
+    - name: Allocate a private temporary kubeconfig
+      ansible.builtin.tempfile:
+        state: file
+        prefix: habit-tracker-kubeconfig-
+      register: kubeconfig
+      check_mode: false
+      changed_when: false
+
+    - name: Deploy using the cluster selected by stage
+      environment:
+        KUBECONFIG: "{{ kubeconfig.path }}"
+      block:
+        - name: Load the kubeconfig from AWS Systems Manager Parameter Store
+          ansible.builtin.copy:
+            content: "{{ lookup('amazon.aws.ssm_parameter', kubeconfig_parameter, region='ap-southeast-2', decrypt=true) }}"
+            dest: "{{ kubeconfig.path }}"
+            mode: "0600"
+          no_log: true
+          check_mode: false
+          changed_when: false
+
+        - name: Verify the kubeconfig selects a context
+          ansible.builtin.command: kubectl config current-context
+          changed_when: false
+          check_mode: false
+          no_log: true
+
+        - name: Create the environment namespace
+          ansible.builtin.command:
+            cmd: kubectl apply -f -
+            stdin: "{{ lookup('template', 'k8s/Namespace.yaml') }}"
+          register: ns
+          changed_when: "'created' in ns.stdout or 'configured' in ns.stdout"
+        - name: Apply GHCR image pull credentials from Parameter Store
+          vars:
+            ghcr_credentials: "{{ lookup('amazon.aws.ssm_parameter', '/github/ghcr/docker-config', region='ap-southeast-2', decrypt=true) | trim }}"
+          ansible.builtin.command:
+            cmd: kubectl apply --server-side -f -
+            stdin: "{{ lookup('template', 'k8s/DockerRegistryCredentials.yaml') }}"
+          no_log: true
+        - name: Deploy PostgreSQL before the API
+          ansible.builtin.import_tasks: tasks/postgres.yml
+        - name: Render and apply the release
+          ansible.builtin.command:
+            cmd: kubectl apply -f -
+            stdin: "{{ lookup('template', 'k8s/application.yaml.j2') }}"
+          register: release
+          changed_when: "'created' in release.stdout or 'configured' in release.stdout"
+        - name: Wait for readiness
+          ansible.builtin.command: "kubectl -n {{ k8s_namespace }} rollout status deployment/habit-tracker --timeout=180s"
+          changed_when: false
+      always:
+        - name: Remove the temporary kubeconfig
+          ansible.builtin.file:
+            path: "{{ kubeconfig.path }}"
+            state: absent
+          check_mode: false
+          changed_when: false

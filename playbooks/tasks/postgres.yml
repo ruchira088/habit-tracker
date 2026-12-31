@@ -1,0 +1,71 @@
+---
+- name: Read PostgreSQL credentials from AWS Systems Manager Parameter Store
+  vars:
+    ssm_environment: "{{ 'production' if stage == 'production' else 'development' }}"
+    prefix: "/habit-tracker/{{ ssm_environment }}/database"
+  ansible.builtin.set_fact:
+    app_user: "{{ lookup('amazon.aws.ssm_parameter', prefix + '/user', region='ap-southeast-2', decrypt=true) }}"
+    app_password: "{{ lookup('amazon.aws.ssm_parameter', prefix + '/password', region='ap-southeast-2', decrypt=true) }}"
+    admin_password: "{{ lookup('amazon.aws.ssm_parameter', prefix + '/admin-password', region='ap-southeast-2', decrypt=true) }}"
+  no_log: true
+
+- name: Require valid and distinct application and administrator credentials
+  ansible.builtin.assert:
+    that:
+      - app_user is match('^[a-z][a-z0-9_]{0,62}$')
+      - app_user != 'postgres'
+      - app_password | length > 0
+      - admin_password | length > 0
+      - app_password != admin_password
+  no_log: true
+
+- name: Check for an existing database Secret
+  ansible.builtin.command: >-
+    kubectl -n {{ k8s_namespace }} get secret habit-tracker-postgres
+    --ignore-not-found -o json
+  register: postgres_secret
+  changed_when: false
+  no_log: true
+  check_mode: false
+
+# The image only creates users on an empty volume. Updating a Secret alone
+# cannot rotate the passwords stored in PostgreSQL.
+- name: Compare existing credentials with SSM without printing either
+  vars:
+    existing: "{{ postgres_secret.stdout | from_json }}"
+    desired: "{{ lookup('template', 'k8s/postgres/Secrets.yaml') | from_yaml }}"
+  ansible.builtin.set_fact:
+    credentials_match: >-
+      {{ existing.metadata.labels['app.kubernetes.io/managed-by'] | default('') == 'habit-tracker'
+         and existing.data.POSTGRES_PASSWORD | default('') | b64decode == admin_password
+         and existing.data.APP_USER | default('') | b64decode == app_user
+         and existing.data.APP_PASSWORD | default('') | b64decode == app_password
+         and existing.data.DATABASE_URL | default('') | b64decode == desired.stringData.DATABASE_URL }}
+  no_log: true
+  when: postgres_secret.stdout | length > 0
+
+- name: Stop if the deployed credentials differ from Parameter Store
+  ansible.builtin.assert:
+    that: credentials_match
+    fail_msg: Reconcile the database roles, SSM credentials and habit-tracker-postgres Secret before deploying.
+  when: postgres_secret.stdout | length > 0
+
+- name: Create the database Secret from SSM
+  ansible.builtin.command:
+    cmd: kubectl create -f -
+    stdin: "{{ lookup('template', 'k8s/postgres/Secrets.yaml') }}"
+  no_log: true
+  when: postgres_secret.stdout | length == 0
+
+- name: Apply PostgreSQL configuration, service and storage
+  ansible.builtin.command:
+    cmd: kubectl apply -f -
+    stdin: "{{ lookup('template', 'k8s/postgres/' + item + '.yaml') }}"
+  loop: [ConfigMap, Service, StatefulSet]
+  register: postgres_resource
+  changed_when: "'created' in postgres_resource.stdout or 'configured' in postgres_resource.stdout"
+
+- name: Wait for PostgreSQL readiness
+  ansible.builtin.command: >-
+    kubectl -n {{ k8s_namespace }} rollout status statefulset/postgres --timeout=300s
+  changed_when: false

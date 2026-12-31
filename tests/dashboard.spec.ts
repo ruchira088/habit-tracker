@@ -1,0 +1,48 @@
+import { test, expect } from "@playwright/test";
+test("demo, account, check-in, reload, sign-out and sign-in", async ({
+  page,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.goto("/");
+  await expect(page.locator("article")).toHaveCount(3);
+  await page.getByText("Sign in", { exact: true }).click();
+  await page.getByText("Create account").click();
+  const email = crypto.randomUUID() + "@example.com";
+  async function credentials() {
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password").fill("long-test-password");
+  }
+  await credentials();
+  await button("Create account").click();
+  await button("Add a habit").click();
+  await page.getByLabel("Habit name").fill("Swim");
+  await button("Create habit").click();
+  await button("Log today").click();
+  await button("Logged").click();
+  await button("Add one").click();
+  await button("Save").click();
+  await expect(page.locator(".today")).toHaveClass(/l2/);
+  await page.reload();
+  await expect(page.locator(".today")).toHaveClass(/l2/);
+  await page.locator("summary").click();
+  await button("Sign out").click();
+  await page.getByText("Sign in", { exact: true }).click();
+  await credentials();
+  await button("Sign in").click();
+  await expect(page.getByText("Swim", { exact: true })).toBeVisible();
+  await button("Edit Swim").click();
+  await button("Delete").click();
+  await button("Delete habit").click();
+  await expect(button("Add a habit")).toBeVisible();
+});
+test("mobile can log and switch periods", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.locator(".today").first().click();
+  await page.getByRole("button", { name: "Add one" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByLabel("Activity period").selectOption("13");
+  await expect(page.locator(".cells").first().locator(">*")).toHaveCount(91);
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
+});
