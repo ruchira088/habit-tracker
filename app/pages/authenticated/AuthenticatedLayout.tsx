@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { Outlet, Link } from "react-router";
+import { Outlet, Link, useLocation, Navigate } from "react-router";
 import { Sun, Moon, ChevronDown, UserRound, LogOut } from "lucide-react";
 import { api, message } from "../../services/client";
 import { Brand } from "../../components/Brand";
+import { Landing } from "../unauthenticated/Landing";
 export default function Layout() {
+  const demo = useLocation().pathname === "/demo";
   const [email, set] = useState<string | null>(),
     [error, show] = useState(""),
     [light, toggle] = useState(false);
@@ -14,6 +16,8 @@ export default function Layout() {
       .then((r) => set(r.data.email))
       .catch((e) => show(message(e)));
   }, []);
+  if (email === null && !demo) return <Landing />;
+  if (email && demo) return <Navigate to="/" replace />;
   return (
     <div className={light ? "light" : ""}>
       <header>

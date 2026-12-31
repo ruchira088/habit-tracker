@@ -65,6 +65,7 @@ export function MapCard({
   edit,
   log,
   busy,
+  previewTabs,
 }: {
   h: Habit;
   dates: string[];
@@ -72,6 +73,7 @@ export function MapCard({
   edit: (day?: string) => void;
   log: () => void;
   busy: boolean;
+  previewTabs?: React.ReactNode;
 }) {
   const Icon = icons[h.icon]!,
     done = h.days[today],
@@ -85,10 +87,15 @@ export function MapCard({
   return (
     <article style={tint(h.color)}>
       <div className="top">
-        <span className="symbol">
-          <Icon />
-        </span>
-        <h2>{h.name}</h2>
+        {previewTabs ?? (
+          <>
+            {" "}
+            <span className="symbol">
+              <Icon />
+            </span>
+            <h2>{h.name}</h2>
+          </>
+        )}
         <button
           className={"log " + (done ? "done" : "")}
           disabled={busy}
@@ -97,13 +104,15 @@ export function MapCard({
           {done ? <Check /> : <Plus />}
           {done ? "Logged" : "Log today"}
         </button>
-        <button
-          className="simple"
-          aria-label={"Edit " + h.name}
-          onClick={() => edit()}
-        >
-          <Ellipsis />
-        </button>
+        {!previewTabs && (
+          <button
+            className="simple"
+            aria-label={"Edit " + h.name}
+            onClick={() => edit()}
+          >
+            <Ellipsis />
+          </button>
+        )}
       </div>
       <div className="scroll" ref={scroll}>
         <div

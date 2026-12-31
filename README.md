@@ -14,7 +14,7 @@ npm start
 
 Open http://localhost:5173. The Vite server proxies API requests to port 8080. To serve the built app on one origin, run `npm run build && npm run serve` and open http://127.0.0.1:8080.
 
-Demo changes are stored in this browser. Select **Sign in** then **Create account** for an empty private dashboard. Email and password accounts use scrypt hashes and revocable 30-day HTTP-only cookie sessions. There is no email verification or password recovery. Dates follow the browser's local calendar.
+Signed-out visitors see the landing page at `/`. Its interactive sample resets on reload. **Try the demo** opens `/demo`, where edits are stored in this browser. Signed-in users go directly to their dashboard at `/`. Select **Sign in** then **Create account** for an empty private dashboard. Email and password accounts use scrypt hashes and revocable 30-day HTTP-only cookie sessions. There is no email verification or password recovery. Dates follow the browser's local calendar.
 
 ## Structure and verification
 

@@ -222,7 +222,7 @@ export async function createApp(
 
   if (html) {
     await app.register(files, { root, index: false });
-    for (const url of ["/", "/sign-in", "/sign-up"])
+    for (const url of ["/", "/demo", "/sign-in", "/sign-up"])
       app.get(url, (_, res) => res.type("text/html").send(html));
   }
   return { app, registry };

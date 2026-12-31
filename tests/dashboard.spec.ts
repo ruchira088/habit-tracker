@@ -5,8 +5,16 @@ test("demo, account, check-in, reload, sign-out and sign-in", async ({
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "Small habits.",
+  );
+  await page.getByRole("link", { name: "Try the demo" }).first().click();
+  await expect(page).toHaveURL(/\/demo$/);
   await expect(page.locator("article")).toHaveCount(3);
-  await page.getByText("Sign in", { exact: true }).click();
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Sign in" })
+    .click();
   await page.getByText("Create account").click();
   const email = crypto.randomUUID() + "@example.com";
   async function credentials() {
@@ -27,7 +35,10 @@ test("demo, account, check-in, reload, sign-out and sign-in", async ({
   await expect(page.locator(".today")).toHaveClass(/l2/);
   await page.locator("summary").click();
   await button("Sign out").click();
-  await page.getByText("Sign in", { exact: true }).click();
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Sign in" })
+    .click();
   await credentials();
   await button("Sign in").click();
   await expect(page.getByText("Swim", { exact: true })).toBeVisible();
@@ -39,10 +50,35 @@ test("demo, account, check-in, reload, sign-out and sign-in", async ({
 test("mobile can log and switch periods", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
+  await page.getByRole("link", { name: "Try the demo" }).first().click();
+  await expect(page).toHaveURL(/\/demo$/);
+  await page.reload();
   await page.locator(".today").first().click();
   await page.getByRole("button", { name: "Add one" }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByLabel("Activity period").selectOption("13");
   await expect(page.locator(".cells").first().locator(">*")).toHaveCount(91);
   expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
+});
+
+test("landing page sample is isolated and signup is reachable", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const today = page.locator(".today");
+  await expect(today).toHaveClass(/l0/);
+  await page.getByRole("button", { name: "Log today" }).click();
+  await expect(today).toHaveClass(/l4/);
+  await page.getByRole("button", { name: "Read a book", exact: true }).click();
+  await expect(today).toHaveAttribute("aria-label", /^Read a book/);
+  expect(
+    await page.evaluate(() => localStorage.getItem("dayleaf.demo")),
+  ).toBeNull();
+  await page.getByRole("link", { name: "FAQ" }).click();
+  await page.getByText("What do the colors mean?").click();
+  await expect(page.getByText(/Each habit has its own color/)).toBeVisible();
+  await page.getByRole("link", { name: "Start tracking free" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Create account" }),
+  ).toBeVisible();
 });

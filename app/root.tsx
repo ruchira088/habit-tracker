@@ -8,6 +8,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="icon" href="/leaf.svg" />
+        <meta
+          name="description"
+          content="Track daily habits with Dayleaf. Log check-ins, follow streaks and see a year of progress on a color-coded calendar for each habit."
+        />
         <title>Dayleaf · Habit tracker</title>
         <Meta />
         <Links />
