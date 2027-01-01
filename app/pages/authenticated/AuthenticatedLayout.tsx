@@ -1,14 +1,23 @@
 import { useEffect, useState } from "react";
 import { Outlet, Link, useLocation, Navigate } from "react-router";
-import { Sun, Moon, ChevronDown, UserRound, LogOut } from "lucide-react";
+import {
+  Sun,
+  Moon,
+  ChevronDown,
+  UserRound,
+  LogOut,
+  KeyRound,
+} from "lucide-react";
 import { api, message } from "../../services/client";
 import { Brand } from "../../components/Brand";
+import { Passkeys } from "../../components/Passkeys";
 import { Landing } from "../unauthenticated/Landing";
 export default function Layout() {
   const demo = useLocation().pathname === "/demo";
   const [email, set] = useState<string | null>(),
     [error, show] = useState(""),
-    [light, toggle] = useState(false);
+    [light, toggle] = useState(false),
+    [managing, manage] = useState(false);
   useEffect(() => {
     toggle(localStorage.theme === "light");
     api
@@ -53,6 +62,10 @@ export default function Layout() {
                 {email ? (
                   <>
                     <p>{email}</p>
+                    <button onClick={() => manage(true)}>
+                      <KeyRound />
+                      Passkeys
+                    </button>
                     <button
                       onClick={async () => {
                         try {
@@ -81,6 +94,7 @@ export default function Layout() {
           </div>
         </nav>
       </header>
+      {managing && <Passkeys close={() => manage(false)} />}
       {error ? (
         <p role="alert">
           {error} <button onClick={() => location.reload()}>Retry</button>

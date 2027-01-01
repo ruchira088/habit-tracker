@@ -1,28 +1,32 @@
 import { Link, useLocation } from "react-router";
 import { useState } from "react";
-import { api, message } from "../../services/client";
+import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
+import { KeyRound } from "lucide-react";
+import { api, message, signInWithPasskey } from "../../services/client";
 import { Brand } from "../../components/Brand";
 export default function Access() {
   const signup = useLocation().pathname === "/sign-up",
     [error, set] = useState(""),
     [busy, wait] = useState(false);
+  async function submit(signIn: () => Promise<unknown>) {
+    wait(true);
+    set("");
+    try {
+      await signIn();
+      location.assign("/");
+    } catch (err) {
+      set(message(err));
+      wait(false);
+    }
+  }
   return (
     <main className="access">
       <Brand />
       <form
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          wait(true);
-          try {
-            await api.post(
-              signup ? "/sign-up" : "/sign-in",
-              Object.fromEntries(new FormData(e.currentTarget)),
-            );
-            location.assign("/");
-          } catch (err) {
-            set(message(err));
-            wait(false);
-          }
+          const data = Object.fromEntries(new FormData(e.currentTarget));
+          submit(() => api.post(signup ? "/sign-up" : "/sign-in", data));
         }}
       >
         <h1>{signup ? "Create account" : "Sign in"}</h1>
@@ -55,6 +59,16 @@ export default function Access() {
         <button className="primary" disabled={busy}>
           {signup ? "Create account" : "Sign in"}
         </button>
+        {!signup && browserSupportsWebAuthn() && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => submit(signInWithPasskey)}
+          >
+            <KeyRound />
+            Sign in with a passkey
+          </button>
+        )}
         <p>
           {signup ? "Already registered?" : "New to Dayleaf?"}{" "}
           <Link to={signup ? "/sign-in" : "/sign-up"}>

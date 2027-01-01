@@ -20,16 +20,16 @@ docker compose up -d --wait postgres
 npm start
 ```
 
-Open http://localhost:5173. The Vite server proxies API requests to port 8080. To serve the built app on one origin, run `npm run build && npm run serve` and open http://127.0.0.1:8080.
+Open http://localhost:5173. The Vite server proxies API requests to port 8080. To serve the built app on one origin, run `npm run build && npm run serve` and open http://localhost:8080. Passkeys do not work on an IP address.
 
-Signed-out visitors see the landing page at `/`. Its interactive sample resets on reload. **Try the demo** opens `/demo`, where edits are stored in this browser. Signed-in users go directly to their dashboard at `/`. Select **Sign in** then **Create account** for an empty private dashboard. Email and password accounts use scrypt hashes and revocable 30-day HTTP-only cookie sessions. There is no email verification or password recovery. Dates follow the browser's local calendar.
+Signed-out visitors see the landing page at `/`. Its interactive sample resets on reload. **Try the demo** opens `/demo`, where edits are stored in this browser. Signed-in users go directly to their dashboard at `/`. Select **Sign in** then **Create account** for an empty private dashboard. Email and password accounts use scrypt hashes and revocable 30-day HTTP-only cookie sessions. Signed-in users can add passkeys from the account menu after confirming their password, and then sign in without an email or password. The password keeps working. There is no email verification or password recovery. Dates follow the browser's local calendar.
 
 ## Structure and verification
 
 - Following [react-template](https://github.com/ruchira088/react-template), `app/` contains React Router routes, pages, components, typed Axios services and Zod models. Vite builds the SPA with Tailwind CSS. The API serves the same build in production.
 - Following [javalin-seed](https://github.com/ruchira088/javalin-seed), `api/` separates startup, HTTP routing and persistence. It includes JSON request logs, correlation IDs, problem details, health and build metadata at `/service/health` and `/service/info`, a route inventory at `/openapi.json` and Prometheus counters at `/metrics` on the management port.
 - Start the disposable PostgreSQL test server with `docker compose up -d --wait test-postgres`. Run `npm run typecheck`, `npm run lint` and `npm test`. For browser tests, run `npm run build`, `npx playwright install chromium` and `npm run e2e`. Both suites use port 55433 or a dedicated database specified by `TEST_DATABASE_URL`. Stop the disposable database with `docker compose stop test-postgres`.
-- API defaults are `HOST=127.0.0.1`, `PORT=8080`, `MANAGEMENT_PORT=9090` and `DATABASE_URL=postgresql://dayleaf:local-only@127.0.0.1:55432/dayleaf` for local development. Set `NODE_ENV=production` behind HTTPS to require secure cookies.
+- API defaults are `HOST=127.0.0.1`, `PORT=8080`, `MANAGEMENT_PORT=9090` and `DATABASE_URL=postgresql://dayleaf:local-only@127.0.0.1:55432/dayleaf` for local development. Set `NODE_ENV=production` behind HTTPS to require secure cookies. Set `FRONTEND_HOST` to the public hostname as well. Passkeys are bound to that host, so each environment needs its own and changing the hostname invalidates existing ones.
 
 ## Deploy
 

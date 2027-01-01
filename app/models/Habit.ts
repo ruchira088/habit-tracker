@@ -15,3 +15,9 @@ export const account = z.object({
   email: z.email().max(254).toLowerCase(),
   password: z.string().min(10).max(256),
 });
+export const passkey = z.object({
+  id: z.uuid(),
+  created: z.coerce.date(),
+  lastUsed: z.coerce.date().nullable(),
+});
+export type Passkey = z.infer<typeof passkey>;

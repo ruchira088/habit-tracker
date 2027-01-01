@@ -148,3 +148,62 @@ test("returning demo users keep their edits and can remove the reduction example
     ),
   ).toEqual({ "2026-08-01": 2 });
 });
+
+for (const width of [1280, 390])
+  test(`add a passkey, sign in with it and remove it at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("WebAuthn.enable");
+    await cdp.send("WebAuthn.addVirtualAuthenticator", {
+      options: {
+        protocol: "ctap2",
+        transport: "internal",
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+      },
+    });
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    const email = crypto.randomUUID() + "@example.com";
+    await page.goto("/sign-up");
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password").fill("long-test-password");
+    await button("Create account").click();
+    await page.locator("summary").click();
+    await button("Passkeys").click();
+    const password = page.getByLabel("Confirm your password");
+    await button("Add a passkey").click();
+    await password.fill("wrong-test-password");
+    await button("Continue").click();
+    await expect(page.getByRole("alert")).toHaveText("Incorrect password.");
+    await page.screenshot({ path: test.info().outputPath("confirm.png") });
+    await password.fill("long-test-password");
+    await button("Continue").click();
+    await expect(page.getByText("Not used yet")).toBeVisible();
+    await button("Add a passkey").click();
+    await password.fill("long-test-password");
+    await button("Continue").click();
+    await expect(page.getByRole("alert")).toContainText(
+      "already has a passkey",
+    );
+    await button("Close").click();
+    await page.locator("summary").click();
+    await button("Sign out").click();
+    await page.goto("/sign-in");
+    await button("Sign in with a passkey").click();
+    await expect(button("Add a habit")).toBeVisible();
+    await page.locator("summary").click();
+    await expect(page.getByText(email)).toBeVisible();
+    await button("Passkeys").click();
+    await expect(page.getByText(/Last used/)).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("passkeys.png"),
+    });
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
+    await page.getByRole("button", { name: /^Remove passkey/ }).click();
+    await button("Remove").click();
+    await expect(page.getByText(/Last used/)).toHaveCount(0);
+  });

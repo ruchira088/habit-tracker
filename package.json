@@ -29,6 +29,8 @@
     "@fastify/swagger": "^9.10.0",
     "@fontsource-variable/dm-sans": "^6.0.2",
     "@fontsource-variable/newsreader": "^6.0.3",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "@tailwindcss/vite": "^4.3.5",
     "axios": "^1.23.0",
     "fastify": "^5.12.10",

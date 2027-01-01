@@ -12,5 +12,6 @@ export default defineConfig({
     },
     url: "http://127.0.0.1:18763/service/health",
   },
-  use: { baseURL: "http://127.0.0.1:18763" },
+  // Passkeys need a hostname instead of an IP address.
+  use: { baseURL: "http://localhost:18763" },
 });

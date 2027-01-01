@@ -1,4 +1,4 @@
-import Fastify, { type FastifyRequest } from "fastify";
+import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import cookie from "@fastify/cookie";
 import helmet from "@fastify/helmet";
 import limit from "@fastify/rate-limit";
@@ -16,10 +16,37 @@ import {
   token,
   digest,
 } from "../service/store.ts";
+import {
+  challengeSeconds,
+  openPasskeys,
+  PasskeyRejected,
+  type RelyingParty,
+} from "../service/passkeys.ts";
+import type {
+  AuthenticationResponseJSON,
+  RegistrationResponseJSON,
+} from "@simplewebauthn/server";
 import { Registry, Counter } from "prom-client";
+
+// SimpleWebAuthn validates the remaining fields during verification.
+const credential = z.looseObject({
+  id: z.string().min(1).max(1400),
+  response: z.looseObject({}),
+});
 
 function fail(statusCode: number, message: string): never {
   throw Object.assign(new Error(message), { statusCode });
+}
+// Database failures must stay 500s instead of looking like a bad passkey.
+function rejected(
+  req: FastifyRequest,
+  err: unknown,
+  status: number,
+  message: string,
+): never {
+  if (!(err instanceof PasskeyRejected)) throw err;
+  req.log.warn({ reason: err.message }, "Passkey rejected");
+  fail(status, message);
 }
 export async function createApp(
   databaseUrl: string,
@@ -28,7 +55,8 @@ export async function createApp(
   frontendHost?: string,
 ) {
   const store = await openStore(databaseUrl),
-    { db } = store;
+    { db } = store,
+    passkeys = openPasskeys(db);
   const app = Fastify({
     logger,
     requestIdHeader: "x-correlation-id",
@@ -127,6 +155,33 @@ export async function createApp(
   async function user(req: FastifyRequest) {
     return (await current(req)) ?? fail(401, "Please sign in again.");
   }
+  async function passwordMatches(email: string, password: string) {
+    const result = await db.query<{ password: string }>(
+      "SELECT password FROM users WHERE email=$1",
+      [email],
+    );
+    return verify(password, result.rows[0]?.password);
+  }
+  async function startSession(
+    req: FastifyRequest,
+    res: FastifyReply,
+    email: string,
+  ) {
+    const id = token(),
+      seconds = 30 * 86400;
+    await db.query(
+      `WITH revoked AS (DELETE FROM sessions WHERE expires<=now() OR token=$1)
+ INSERT INTO sessions(token,email,expires) VALUES ($2,$3,now()+$4 * interval '1 second')`,
+      [digest(req.cookies[key] ?? ""), digest(id), email, seconds],
+    );
+    res.setCookie(key, id, {
+      path: "/",
+      sameSite: "lax",
+      secure,
+      httpOnly: true,
+      maxAge: seconds,
+    });
+  }
   app.get("/api/session", async (req) => ({
     email: (await current(req)) ?? null,
   }));
@@ -148,27 +203,10 @@ export async function createApp(
           )
             fail(409, "This email is already registered.");
         } else {
-          const result = await db.query<{ password: string }>(
-            "SELECT password FROM users WHERE email=$1",
-            [email],
-          );
-          if (!(await verify(password, result.rows[0]?.password)))
+          if (!(await passwordMatches(email, password)))
             fail(401, "Incorrect email or password.");
         }
-        const id = token(),
-          seconds = 30 * 86400;
-        await db.query(
-          `WITH revoked AS (DELETE FROM sessions WHERE expires<=now() OR token=$1)
- INSERT INTO sessions(token,email,expires) VALUES ($2,$3,now()+$4 * interval '1 second')`,
-          [digest(req.cookies[key] ?? ""), digest(id), email, seconds],
-        );
-        res.setCookie(key, id, {
-          path: "/",
-          sameSite: "lax",
-          secure,
-          httpOnly: true,
-          maxAge: seconds,
-        });
+        await startSession(req, res, email);
         return { email };
       },
     );
@@ -179,6 +217,96 @@ export async function createApp(
     ]);
     res.clearCookie(key, { path: "/", secure });
     return { email: null };
+  });
+
+  const challengeKey = key + "-passkey";
+  // Passkeys are bound to one host. Local development may use any port.
+  function relyingParty(req: FastifyRequest): RelyingParty {
+    if (frontendHost)
+      return { id: frontendHost, origin: "https://" + frontendHost };
+    const origin = req.headers.origin ?? "";
+    if (secure || !/^http:\/\/localhost(:\d+)?$/.test(origin))
+      fail(400, "Passkeys are not available at this address.");
+    return { id: "localhost", origin };
+  }
+  function setChallenge(res: FastifyReply, id: string) {
+    res.setCookie(challengeKey, id, {
+      path: "/",
+      sameSite: "strict",
+      secure,
+      httpOnly: true,
+      maxAge: challengeSeconds,
+    });
+  }
+  async function takeChallenge(
+    req: FastifyRequest,
+    res: FastifyReply,
+    email: string | null,
+  ) {
+    res.clearCookie(challengeKey, { path: "/", secure });
+    return (
+      (await passkeys.consume(req.cookies[challengeKey] ?? "", email)) ??
+      fail(400, "This passkey request expired. Please try again.")
+    );
+  }
+  const passkeyLimit = {
+    // Post-quantum keys and signatures can exceed the default body limit.
+    bodyLimit: 32768,
+    config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+  };
+  app.post("/api/sign-in/passkey/options", passkeyLimit, async (req, res) => {
+    const { options, id } = await passkeys.signInOptions(relyingParty(req));
+    setChallenge(res, id);
+    return options;
+  });
+  app.post("/api/sign-in/passkey", passkeyLimit, async (req, res) => {
+    const rp = relyingParty(req),
+      response = credential.parse(req.body),
+      challenge = await takeChallenge(req, res, null);
+    const email = await passkeys
+      .signIn(rp, challenge, response as unknown as AuthenticationResponseJSON)
+      .catch((err) =>
+        rejected(req, err, 401, "This passkey was not accepted."),
+      );
+    await startSession(req, res, email);
+    return { email };
+  });
+  app.get("/api/passkeys", async (req) => passkeys.list(await user(req)));
+  app.post("/api/passkeys/options", passkeyLimit, async (req, res) => {
+    const email = await user(req),
+      rp = relyingParty(req),
+      { password } = account.pick({ password: true }).parse(req.body);
+    // A passkey outlives the session, so an open session alone cannot add one.
+    // Registration needs the challenge issued here, which enforces the check.
+    if (!(await passwordMatches(email, password)))
+      fail(403, "Incorrect password.");
+    const { options, id } = await passkeys.registrationOptions(email, rp);
+    setChallenge(res, id);
+    return options;
+  });
+  app.post("/api/passkeys", passkeyLimit, async (req, res) => {
+    const email = await user(req),
+      rp = relyingParty(req),
+      response = credential.parse(req.body),
+      challenge = await takeChallenge(req, res, email);
+    const added = await passkeys
+      .register(
+        email,
+        rp,
+        challenge,
+        response as unknown as RegistrationResponseJSON,
+      )
+      .catch((err) =>
+        rejected(req, err, 400, "This passkey could not be added."),
+      );
+    if (!added) fail(409, "This passkey is already registered.");
+    return passkeys.list(email);
+  });
+  app.delete("/api/passkeys/:id", async (req) => {
+    const email = await user(req);
+    if (!(await passkeys.remove(email, id(req))))
+      fail(404, "Passkey not found");
+    return passkeys.list(email);
   });
   app.get("/api/habits", async (req) => store.list(await user(req)));
   app.post("/api/habits", async (req) => {
