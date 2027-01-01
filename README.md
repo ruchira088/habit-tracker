@@ -1,5 +1,7 @@
 # Dayleaf
 
+**Production** · [https://dayleaf.ruchij.com](https://dayleaf.ruchij.com)
+
 A TypeScript habit tracker with a React Router SPA and a Fastify API backed by PostgreSQL. Each habit has a week-by-week calendar. Choose **Log today** for one check-in or select any square to adjust that day's count. Zero clears the day. Shades represent 0, 1, 2, 3 and 4+ check-ins. A streak counts consecutive active days through today or yesterday. Active days count the displayed weeks.
 
 ## Cutting back
